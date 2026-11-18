@@ -208,7 +208,7 @@ nextflow run SNIPR-Nm.nf \
   --outdir results -work-dir work -with-trace trace.tsv
 ```
 
-命令行 `--参数` 会覆盖 `run.config` 中对应的 `params` 值。`-c`、`-profile`、`-work-dir`、`-resume` 属于 Nextflow 选项，使用单横线；流程参数使用双横线。若独立开始一轮分析，指定新的结果/work 目录及 trace 文件名，并省略 `-resume`。
+命令行 `--参数` 会覆盖 `run.config` 中对应的 `params` 值。`-c`、`-profile`、`-work-dir`、`-resume` 属于 Nextflow 选项，使用单横线；流程参数使用双横线。开始新批次时，将结果、work 和 trace 放到新的 `analysis/<批次>/` 目录或仓库外，并省略 `-resume`。Git 会忽略 `analysis/`，Codex 基于 Git 生成快照时会跳过其中未跟踪的文件。
 
 ### 查看进度和结果
 
@@ -235,7 +235,7 @@ head -n 5 results/snipr_qc_data/sample_summary.tsv
 
 ```bash
 nextflow run SNIPR-Nm.nf -c run.config -profile workstation \
-  --outdir results-workstation -work-dir work-workstation \
+  --outdir analysis/workstation/results -work-dir analysis/workstation/work \
   -with-trace trace.workstation.tsv
 ```
 
@@ -344,8 +344,8 @@ results/
 
 ```bash
 nextflow run SNIPR-Nm.nf -c run.config \
-  --intermediates compact --outdir compact-results \
-  -work-dir compact-work --execution_reports true
+  --intermediates compact --outdir analysis/compact/results \
+  -work-dir analysis/compact/work --execution_reports true
 ```
 
 精确计数在唯一序列达到 `--count_max_unique` 时写出排序分片，最多 32 路归并，计数及排序与内存路径相同；记录分片数、最大内存内唯一序列数和累计分片字节数。该阈值是唯一序列数预算，不是严格 RSS 字节上限；实际内存还受读长、有界 QC 表和解析缓冲区影响。溢写使用任务工作目录，需预留磁盘。计数压缩和 SHA256 校验也采用流式读取，不把整个计数文件读入内存。QC 内存受采样数和读长影响，不随全量 reads 数线性增长。
@@ -366,7 +366,8 @@ S2,/results/S2/reads.count.tsv.gz,/results/S2/counts.manifest.json
 
 ```bash
 nextflow run SNIPR-Nm.nf --counts_sheet checkpoints.csv \
-  --mirna_fa updated_reference.fa --outdir recount -work-dir recount-work
+  --mirna_fa updated_reference.fa --outdir analysis/recount/results \
+  -work-dir analysis/recount/work
 ```
 
 导入会核验 schema、样本、压缩和解压内容 SHA256、排序唯一性、总读数、唯一序列数及 QC 完成证据，随后只做参考计数/矩阵，不读取原始 FASTQ、不编译扫描器，也不重新生成 QC。输入为 `snipr-counts-v1` 清单，旧 counts 文件不能只改文件名冒充检查点。counts 不保留质量、read ID 或配对信息，原始数据仍需保存。更换参考无需旧 work 缓存。

@@ -208,7 +208,7 @@ nextflow run SNIPR-Nm.nf \
   --outdir results -work-dir work -with-trace trace.tsv
 ```
 
-Command-line `--parameter` values override the corresponding `params` values in `run.config`. `-c`, `-profile`, `-work-dir` and `-resume` are Nextflow options with one leading hyphen; workflow parameters use two. For a separate analysis, choose new output/work directories and trace filenames and omit `-resume`.
+Command-line `--parameter` values override the corresponding `params` values in `run.config`. `-c`, `-profile`, `-work-dir` and `-resume` are Nextflow options with one leading hyphen; workflow parameters use two. For a separate analysis, choose a new `analysis/<batch>/` directory for results, work files and the trace, or use a directory outside the repository. Omit `-resume`. Git ignores `analysis/`, so Codex's Git-based snapshots skip the untracked files stored there.
 
 ### View progress and results
 
@@ -235,7 +235,7 @@ For example, start a separate run using the workstation profile:
 
 ```bash
 nextflow run SNIPR-Nm.nf -c run.config -profile workstation \
-  --outdir results-workstation -work-dir work-workstation \
+  --outdir analysis/workstation/results -work-dir analysis/workstation/work \
   -with-trace trace.workstation.tsv
 ```
 
@@ -339,8 +339,8 @@ To start a new FASTQ run with compact intermediates and execution reports:
 
 ```bash
 nextflow run SNIPR-Nm.nf -c run.config \
-  --intermediates compact --outdir compact-results \
-  -work-dir compact-work --execution_reports true
+  --intermediates compact --outdir analysis/compact/results \
+  -work-dir analysis/compact/work --execution_reports true
 ```
 
 Exact counts spill sorted chunks when `count_max_unique` is reached and use at most 32-way merges. This is a unique-entry threshold, not an RSS byte limit: read length, parsing buffers and bounded detailed-QC tables also consume memory. Spilling adds temporary disk I/O and records chunk counts, peak unique entries held in memory and cumulative spill bytes. Count compression and SHA256 verification also stream data rather than loading the entire count file into memory. Counts are never approximated or truncated. The legacy Perl/Python commands remain available for compatibility. QC memory depends on sample size and read length, rather than growing linearly with the full read count.
@@ -361,7 +361,8 @@ S2,/results/S2/reads.count.tsv.gz,/results/S2/counts.manifest.json
 
 ```bash
 nextflow run SNIPR-Nm.nf --counts_sheet checkpoints.csv \
-  --mirna_fa updated_reference.fa --outdir recount -work-dir recount-work
+  --mirna_fa updated_reference.fa --outdir analysis/recount/results \
+  -work-dir analysis/recount/work
 ```
 
 Import validates the `snipr-counts-v1` schema, sample identity, compressed/content SHA256, unique sorted rows, read totals and QC evidence. It runs reference counting/matrix generation without raw FASTQ, scanner compilation or a new QC report, and needs no old work cache. Legacy counts without a valid manifest are not automatically trusted. Counts do not retain read IDs, qualities or pairing; preserve raw inputs.

@@ -39,6 +39,7 @@ inc/
 /*.zip
 
 # Local Nextflow/runtime artifacts and Python bytecode
+/analysis/
 /.nextflow/
 /.nextflow.log*
 /work/
