@@ -1,10 +1,10 @@
-# SNIPR-Nm — 小 RNA Nm 比例分析流程
+# SNIPR-Nm — 小 RNA 测序分析流程
 
-SNIPR-Nm 是配套小 RNA 3′ 端 2′-O-甲基化（Nm）检测方法的高通量分析流程，围绕小 RNA 的**丰度与末端修饰状态**开展分析，将实验产生的测序数据整理为可追溯的计数矩阵和质控结果。
+SNIPR-Nm 是配套小 RNA 丰度和 3′ 端 2′-O-甲基化（Nm）检测方法的高通量测序分析流程。
 
 [English documentation](README.md)
 
-SNIPR-Nm 使用 Cutadapt 去接头、PEAR 合并双端 reads，再按参考序列统计 **exact** 和 **polyA** 两类读数。内置 QC 汇总原始 R1/R2、去接头 R1/R2 和合并 reads 的数量、长度及质量。流程需要明确提供参考 FASTA，不预设物种。
+SNIPR-Nm 使用 Cutadapt 去接头，再用 PEAR 合并双端 reads。分析使用 `mirna.exact.tsv` 中与参考序列**完全匹配**的读数，矩阵保留外参和零计数条目。内置 QC 汇总原始 R1/R2、去接头 R1/R2 和合并 reads 的数量、长度及质量。流程需要明确提供参考 FASTA，不预设物种。
 
 ## 目录
 
@@ -25,11 +25,11 @@ SNIPR-Nm 使用 Cutadapt 去接头、PEAR 合并双端 reads，再按参考序�
 
 3′ 端 2′-O-甲基化（Nm）是调控小 RNA 稳定性与功能的重要修饰。植物小 RNA 中广泛存在这一修饰；动物中，piRNA 的末端 Nm 已有充分研究，哺乳动物 miRNA 中也有 Nm 修饰的报道。将小 RNA 的丰度与末端修饰状态结合起来分析，有助于理解它们的生物学作用，这也是 SNIPR-Nm 的出发点。相关研究见 [Tang 等，2025](https://doi.org/10.64898/2025.12.11.693694)。
 
-**为什么需要同时关注丰度和修饰？** 传统 small RNA-seq 依赖接头连接，连接偏好可能导致 Nm 修饰分子被低估；常规 stem-loop RT-qPCR 可定量特定小 RNA，但单独使用不能判断其末端甲基化状态。β-elimination 或 poly(A) 加尾等修饰敏感方法提供了互补信息，而在多个靶标上同时分析丰度与修饰，是发展高通量测序方法的动机。
+**为什么需要同时关注丰度和修饰？** 传统 small RNA-seq 的接头连接偏好可能导致 Nm 修饰分子被低估。常规 stem-loop RT-qPCR 可定量特定小 RNA，但单独使用无法判断其末端甲基化状态。这些局限推动了高通量测序方法的发展，以便同时研究多个靶标的丰度与修饰。
 
-**SNIPR-Nm 的实验思路：** 将 poly(A) polymerase 与耐热连接酶结合，利用末端 Nm 对 poly(A) 加尾的影响，把修饰相关的加尾差异保留到测序文库中。计算流程去除接头、合并双端 reads 后，区分与参考完全一致的读数，以及包含完整参考序列和符合规则的 poly(A) 尾巴的读数。原方法论文报告了小鼠睾丸组织中的应用，涉及 piRNA 和 miRNA。
+SNIPR-Nm 实验方法采用对末端 Nm 敏感的文库设计。原方法论文报告了该方法在小鼠睾丸 piRNA 和 miRNA 中的应用。
 
-流程可用于文库设计和接头相匹配的植物、动物小 RNA 及外参分析；用于解释 Nm 时，需要采用相应实验设计及对照。当前输出的 `no_tail_fraction` 是分类读数中的 `E / (E + P)`，从这一观测量推断生物学 Nm 比例需要实验标定。具体匹配规则见[计数定义与输出](#计数定义与输出)。
+测序分析流程可对文库设计和接头兼容的植物、动物小 RNA 及外参进行参考序列计数。具体匹配规则见[计数定义与输出](#计数定义与输出)。
 
 ## 目录结构
 
@@ -41,10 +41,10 @@ snipr-nm/
 ├── src/fastq_metrics.cpp   # 原生全文件 QC 与序列计数
 ├── bin/                    # 输入校验、预处理、计数与报告脚本
 │   ├── stage_metrics.py    # 各阶段 QC 与合并 reads 计数
-│   ├── mirna_count.pl      # 参考序列 exact/polyA 匹配
+│   ├── mirna_count.pl      # 参考序列匹配
 │   ├── checkpoint_tools.py # counts 检查点封存与验证
-│   ├── snipr_qc.py         # 保留的独立 Python QC 入口
-│   ├── fastq2count.pl      # 保留的独立 Perl 序列计数入口
+│   ├── snipr_qc.py         # Python 独立质控脚本
+│   ├── fastq2count.pl      # Perl 独立序列计数脚本
 │   └── aggregate_qc.py     # 批次 QC 汇总报告
 ├── scripts/nextflow-local.sh
 ├── README.md
@@ -70,14 +70,14 @@ PEAR 合并双端 reads
     ↓
 经过验证的 counts 检查点
     ↓
-参考序列匹配：exact / polyA
+与参考序列完全匹配
     ↓
-添加样本列名 → 多样本计数矩阵
+完全匹配计数矩阵（mirna.exact.tsv）
 
 raw + clean + merged QC → 样本报告 → SNIPR 批次汇总报告
 ```
 
-上图表示数据处理逻辑。`checkpoint` 将预处理拆为可独立缓存的步骤；`compact` 将预处理和 clean/merged QC 放入样本任务，验证后回收其临时 FASTQ，raw QC 仍独立缓存；两者采用相同计数定义。`--counts_sheet` 则从已验证的 counts 检查点进入参考重计数。旧 Perl 序列计数入口仍可单独使用，Nextflow 主流程使用原生扫描器；报告由内置 SNIPR 脚本生成。
+需要按步骤续跑时使用 `checkpoint`，需要减少中间文件的磁盘占用时使用 `compact`。两种模式采用相同的计数定义。提供 `--counts_sheet` 可从已验证的计数文件按参考序列重新计数。
 
 ## 初次安装与配置
 
@@ -116,7 +116,7 @@ python3 --version
 perl -MIO::Uncompress::Gunzip -e 'print "Perl gzip support OK\n"'
 ```
 
-Python 要求 3.11+，脚本仅使用标准库；Perl 需要 `IO::Uncompress::Gunzip`。不再需要 Biopython、NumPy 或 tsv-join。安装方式可参考 [Bioconda](https://bioconda.github.io/) 和 [Nextflow 官方文档](https://docs.seqera.io/nextflow/install)。
+脚本使用 Python 3.11+ 标准库和 Perl 的 `IO::Uncompress::Gunzip` 模块。安装方式可参考 [Bioconda](https://bioconda.github.io/) 和 [Nextflow 官方文档](https://docs.seqera.io/nextflow/install)。
 
 ### 2. 获取代码并准备输入
 
@@ -150,7 +150,7 @@ nextflow run SNIPR-Nm.nf -c run.config \
   -work-dir work -with-trace trace.tsv
 ```
 
-完成后查看 `results/mirna.merged.tsv` 和 `results/snipr_qc_report.html`。续跑在同一启动目录执行原命令并增加 `-resume`，为 trace 使用新文件名，保留原输入、参数、`work/` 和 `.nextflow/`。资源调整及直接用命令行传参的写法见[运行和资源](#运行和资源)。
+完成后查看 `results/mirna.exact.tsv` 和 `results/snipr_qc_report.html`。续跑在同一启动目录执行原命令并增加 `-resume`，为 trace 使用新文件名，保留原输入、参数、`work/` 和 `.nextflow/`。资源调整及直接用命令行传参的写法见[运行和资源](#运行和资源)。
 
 <details>
 <summary>使用已有环境或离线 Nextflow</summary>
@@ -177,7 +177,7 @@ nextflow run SNIPR-Nm.nf --help
 
 仓库自带的 `samplesheet.csv` 是格式模板。另存为 `my_samples.csv` 后，将占位路径替换为实际输入文件。
 
-CSV 必须包含 `sample_id,R1,R2`，可额外提供 `R1_md5,R2_md5`，对应输入文件本身的 MD5（gzip 数据填写压缩文件的 MD5）。相对路径以 **CSV 所在目录** 为基准；含逗号的路径须按 CSV 标准加引号。空样本表和重复样本 ID 会报错；单个 FASTQ 不可重复用于多个样本或两个 mate。样本 ID 仅允许英文字母、数字、点、下划线、连字符，须以英文字母或数字开头；`Name` 及以 `_polyA` 结尾的 ID 保留给输出列名。
+CSV 必须包含 `sample_id,R1,R2`，可额外提供 `R1_md5,R2_md5`，对应输入文件本身的 MD5（gzip 数据填写压缩文件的 MD5）。相对路径以 **CSV 所在目录** 为基准；含逗号的路径须按 CSV 标准加引号。空样本表和重复样本 ID 会报错；单个 FASTQ 不可重复用于多个样本或两个 mate。样本 ID 仅允许英文字母、数字、点、下划线、连字符，须以英文字母或数字开头。`Name` 等 ID 保留给输出列名。
 
 ```csv
 sample_id,R1,R2
@@ -208,7 +208,7 @@ nextflow run SNIPR-Nm.nf \
   --outdir results -work-dir work -with-trace trace.tsv
 ```
 
-命令行 `--参数` 会覆盖 `run.config` 中对应的 `params` 值。`-c`、`-profile`、`-work-dir`、`-resume` 属于 Nextflow 选项，使用单横线；流程参数使用双横线。开始新批次时，将结果、work 和 trace 放到新的 `analysis/<批次>/` 目录或仓库外，并省略 `-resume`。Git 会忽略 `analysis/`，Codex 基于 Git 生成快照时会跳过其中未跟踪的文件。
+命令行 `--参数` 会覆盖 `run.config` 中对应的 `params` 值。`-c`、`-profile`、`-work-dir`、`-resume` 属于 Nextflow 选项，使用单横线；流程参数使用双横线。开始新批次时，将结果、work 和 trace 放到新的 `analysis/<批次>/` 目录或仓库外，并省略 `-resume`。Git 会忽略 `analysis/`。
 
 ### 查看进度和结果
 
@@ -216,8 +216,7 @@ nextflow run SNIPR-Nm.nf \
 
 ```bash
 tail -n 20 .nextflow.log
-head -n 5 results/mirna.merged.tsv
-head -n 5 results/mirna.no_tail_fraction.tsv
+head -n 5 results/mirna.exact.tsv
 head -n 5 results/snipr_qc_data/sample_summary.tsv
 ```
 
@@ -248,7 +247,7 @@ nextflow run SNIPR-Nm.nf -c run.config -profile workstation \
 | `--outdir` | `./results` | 发布目录 |
 | `--adaptor_r1` | `AGATCGGAAGAGCACA` | R1 的 3′ 接头 |
 | `--adaptor_r2` | `GATCGTCGGACTGTAGAA` | R2 的 3′ 接头 |
-| `--cutadapt_opts` | `-O 5 -m 17 -e 0.18 --discard-untrimmed` | 原有去接头规则；不额外做质量修剪 |
+| `--cutadapt_opts` | `-O 5 -m 17 -e 0.18 --discard-untrimmed` | 接头修剪和 reads 过滤参数 |
 | `--pear_min_ovlp` | `17` | PEAR **`-v`**，最小重叠长度 |
 | `--pear_min_length` | `17` | PEAR **`-n`**，最小合并长度 |
 | `--pear_memory` | `1G` | PEAR `-y` 的工作内存参数 |
@@ -283,23 +282,14 @@ nextflow run SNIPR-Nm.nf -c run.config -profile workstation \
 
 ## 计数定义与输出
 
-对每个参考序列：
+当合并后 read 的完整序列与参考序列相同时，计入**完全匹配**读数。每个参考条目单独保留一行，包括序列相同的不同条目和零计数条目。
 
-- **exact (E)**：read 与参考序列完全相同。
-- **polyA (P)**：read 以完整参考序列开头，剩余尾巴为 `AA`、`AAA`，或长度大于 3 且 A 比例至少 75%。单个 `A` 不计入 polyA；允许长尾中至多 25% 非 A 碱基。
-- 同一参考的 E 和 P 互斥；`classified_total = E + P`。
-- `no_tail_fraction = E / (E + P)`；分母为 0 时为 `NA`。它是分类读数中的无尾比例，**并非经过实验标定的绝对 Nm 比例**，也不是 `(E-P)/E`。
-
-例如 E=120、P=3，classified_total=123，无尾比例为 120/123≈0.97561。同序列别名及前缀重叠的参考可共享 reads，流程保留这种历史计数语义。
+用于查看计数和质控的文件如下。
 
 ```text
 results/
 ├── reference_annotations.tsv          # 所有参考名称及序列，含外参
-├── mirna.merged.tsv                   # Name, S1, S1_polyA, S2, S2_polyA, ...
-├── mirna.exact.tsv                    # Name, sequence, 各样本 E
-├── mirna.polyA.tsv                    # Name, sequence, 各样本 P
-├── mirna.classified_total.tsv         # Name, sequence, 各样本 E+P
-├── mirna.no_tail_fraction.tsv         # Name, sequence, 各样本 E/(E+P)
+├── mirna.exact.tsv                    # Name, sequence, 各样本的完全匹配计数
 ├── snipr_qc_report.html               # 内置 SNIPR 汇总报告，可离线查看
 ├── snipr_qc_data/                     # 样本汇总 TSV、逐阶段 JSON、样本报告
 └── S1/
@@ -308,17 +298,15 @@ results/
     ├── pear.log / pear.json           # pear.json 仅 checkpoint；compact 输出 intermediates.json
     ├── reads.count.tsv.gz             # sequence/count，无表头
     ├── counts.manifest.json           # 可导入检查点、内容摘要、输入/参数与 QC 证据
-    ├── mirna.count.tsv                # Name/exact/polyA，有表头
-    ├── mirna.S1.annotated.tsv          # Name/S1/S1_polyA
     ├── S1_qc_metrics.json
     ├── S1_quality_by_pos.json
     ├── S1_length_dist.json
     └── S1_qc_report.html
 ```
 
-计数表以制表符分隔。`mirna.merged.tsv` 中不带后缀的样本列（如 `S1`）是 **E**，`S1_polyA` 是 **P**；E+P 和无尾比例分别直接读取 `mirna.classified_total.tsv`、`mirna.no_tail_fraction.tsv`，无需另写计算脚本。`reads.count.tsv.gz` 每行记录一条合并 read 的唯一序列及其出现次数，尚未按参考匹配。`S1/` 表示一个样本目录。`cutadapt.log`/`cutadapt.json` 用于查看接头命中和过滤保留量，`pear.log` 用于查看合并、未合并及丢弃数量。
+`mirna.exact.tsv` 以制表符分隔，前两列为 `Name` 和 `sequence`，之后每个样本一列。`reads.count.tsv.gz` 每行记录一条合并 read 的唯一序列及其出现次数，尚未按参考匹配。`S1/` 表示一个样本目录。`cutadapt.log`/`cutadapt.json` 用于查看接头命中和过滤保留量，`pear.log` 用于查看合并、未合并及丢弃数量。
 
-所有矩阵遵循 samplesheet 的样本顺序及 FASTA 的参考顺序。汇总只读 Nextflow 已暂存的文件，缺少样本或参考不一致会报错。单独运行 `perl bin/mirna_count.pl counts.tsv[.gz] reference.fa` 仍输出旧式无表头 TSV；加 `--header` 则输出 Name/exact/polyA。`fastq2count.pl` 接受 stdin 或一个 FASTQ 路径。
+`mirna.exact.tsv` 的样本列按样本表顺序排列，参考行按 FASTA 顺序排列。汇总时会检查样本和参考是否齐全。单独匹配参考序列可运行 `perl bin/mirna_count.pl [--header] counts.tsv[.gz] reference.fa`。`fastq2count.pl` 接受 stdin 或一个 FASTQ 路径。
 
 ## QC、磁盘与恢复边界
 
@@ -334,11 +322,11 @@ results/
 
 序列冗余不是 PCR duplication，完整 motif 命中率不等于部分接头残留率。空分母输出 null/NA，QC 不过滤 reads。指标应结合文库设计、RNA 类型及对照解释，不设跨文库通用的合格阈值。
 
-校验 raw 配对数量、Cutadapt 输入/输出、PEAR 合并/未合并/丢弃的数量以及序列计数总和。去接头后为零的样本保留零计数参考行，跳过会对空输入崩溃的 PEAR。报告是自带的 SNIPR 报告，不是 MultiQC；旧 `multiqc_report.html` 文件名已改为 `snipr_qc_report.html`。
+流程核对原始配对数量、Cutadapt 输入和输出数量、PEAR 合并、未合并和丢弃数量，以及序列计数总和。去接头后没有 reads 的样本跳过 PEAR，保留零计数的参考行。
 
-原生扫描器将全文件逐碱基校验、GC、质量总和和 Q30 合并为一遍统计，并采用缓冲区行扫描；全量和 first-N 定义保持不变。它按阶段计算指标；merged 序列计数和 QC 只解析一次 FASTQ。`ASSEMBLE_QC` 只读取小型指标文件，`RENDER_QC` 单独生成报告，不再在尾部重扫五个 FASTQ。各 process 仅输入实际依赖脚本：更改报告渲染不会重跑预处理或数值 QC，更改参考不重跑预处理，更改一个样本不重跑其他样本。checkpoint 模式下修改 QC 采样数会重算指标/计数，但保留 Cutadapt/PEAR 缓存。
+使用 `-resume` 时，更换参考 FASTA 可以复用预处理结果。在 `checkpoint` 模式下，修改 QC 采样数会重新计算指标和计数，并复用已完成的去接头和合并步骤。
 
-`--intermediates checkpoint` 保留步骤级恢复：PEAR 输出压缩并回验后留在 work，磁盘用量随样本累计。`--intermediates compact` 把 clean/merged 生成、指标和计数放在一个样本任务中：验证 counts、QC 与检查点后，只删除本任务固定名单的六类临时 FASTQ，记录 `intermediates.json`；失败保留现场。紧凑模式保留 raw QC 的独立缓存，样本预处理失败则重做该组合任务；修改其 QC 参数也会重跑组合任务。它不再压缩随即就会被删除的 PEAR 大文件。两种模式都不删除原始输入。**PEAR 仍需容纳单样本未压缩输出；紧凑模式不是零临时空间，也没有整机磁盘配额保证。**
+`checkpoint` 在 work 目录中保留压缩后的合并 reads，以便按步骤续跑。`compact` 在验证样本的计数和质控结果后删除去接头及合并产生的临时 FASTQ。续跑失败的 `compact` 任务可能重新预处理该样本。为并行合并的所有样本预留 PEAR 未压缩输出所需的空间。
 
 从 FASTQ 新建一轮紧凑模式分析，并保存执行报告：
 
@@ -348,9 +336,9 @@ nextflow run SNIPR-Nm.nf -c run.config \
   -work-dir analysis/compact/work --execution_reports true
 ```
 
-精确计数在唯一序列达到 `--count_max_unique` 时写出排序分片，最多 32 路归并，计数及排序与内存路径相同；记录分片数、最大内存内唯一序列数和累计分片字节数。该阈值是唯一序列数预算，不是严格 RSS 字节上限；实际内存还受读长、有界 QC 表和解析缓冲区影响。溢写使用任务工作目录，需预留磁盘。计数压缩和 SHA256 校验也采用流式读取，不把整个计数文件读入内存。QC 内存受采样数和读长影响，不随全量 reads 数线性增长。
+唯一序列数达到 `--count_max_unique` 时，计数会在任务工作目录中写入临时文件，需预留相应磁盘空间。实际内存用量取决于唯一序列数、读长和 QC 采样数。
 
-深度缓存仍检查内容身份。成功退出并完成全部汇总才表示批次完成，失败目录可能有部分发布结果；发布对应输出显式覆盖，防止恢复缓存后结果目录残留不同参数的旧文件。删除样本或更换输入集合时仍推荐新 outdir，因为不相关旧样本目录不会自动删除。工作目录和 `.nextflow/cache` 共同支持步骤级恢复；不要在活动任务中删除它们。工具升级需重新验证，PATH 中工具版本不会自动纳入缓存。
+流程成功结束后再使用批次结果，失败的运行可能留下部分输出。保留 work 目录和 `.nextflow/cache` 以便续跑。更换样本集合时使用新的输出目录。升级 PATH 中的工具后，请使用新的 work 目录验证。
 
 macOS 无容器的 Nextflow trace CPU/RSS 可能缺失，预约内存不代表实测峰值。`--execution_reports true` 生成 `pipeline_info/trace.tsv`、`report.html`、`timeline.html`（每轮覆盖）；如需保留各轮历史，使用新的 outdir 或显式 `-with-trace/-with-report/-with-timeline` 路径。
 
@@ -370,7 +358,7 @@ nextflow run SNIPR-Nm.nf --counts_sheet checkpoints.csv \
   -work-dir analysis/recount/work
 ```
 
-导入会核验 schema、样本、压缩和解压内容 SHA256、排序唯一性、总读数、唯一序列数及 QC 完成证据，随后只做参考计数/矩阵，不读取原始 FASTQ、不编译扫描器，也不重新生成 QC。输入为 `snipr-counts-v1` 清单，旧 counts 文件不能只改文件名冒充检查点。counts 不保留质量、read ID 或配对信息，原始数据仍需保存。更换参考无需旧 work 缓存。
+导入时会核验 `snipr-counts-v1` 清单、样本标识、文件校验和、序列排序及唯一性、总读数和 QC 完成记录。重计数用已验证的计数文件和指定参考生成新的矩阵。请保留原始 FASTQ，以保存 read ID、质量值和配对信息。
 
 ## 常见问题
 
@@ -380,7 +368,7 @@ nextflow run SNIPR-Nm.nf --counts_sheet checkpoints.csv \
 
 ### 样本或参考的计数为零
 
-先查看 `cutadapt.json`、`pear.log` 和样本 QC 报告，确认 reads 在哪一步保留或减少。去接头后无 reads 的样本仍会正常输出零计数参考行；某条参考无匹配时，应检查参考序列及 exact/polyA 规则。`--outdir` 支持相对和绝对路径，单纯改为绝对路径不能解决任务失败或报告缺失；失败流程可能留下部分发布结果。
+先查看 `cutadapt.json`、`pear.log` 和样本 QC 报告，确认 reads 在哪一步保留或减少。去接头后无 reads 的样本仍会正常输出零计数参考行。某条参考无匹配时，可在 `reads.count.tsv.gz` 中检查该参考的完整序列是否出现。`--outdir` 支持相对和绝对路径，单纯改为绝对路径不能解决任务失败或报告缺失；失败流程可能留下部分发布结果。
 
 ### 想增加更多样本
 

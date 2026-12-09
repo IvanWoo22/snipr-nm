@@ -1,8 +1,8 @@
-# SNIPR-Nm — Small RNA Nm Ratio Analysis Pipeline
+# SNIPR-Nm — Small RNA Sequencing Analysis Pipeline
 
-SNIPR-Nm is a high-throughput analysis workflow accompanying the experimental method for studying small-RNA abundance and 3′-terminal 2′-O-methylation (Nm). It connects the biological question—how much small RNA is present and what fraction carries terminal Nm—to reproducible sequence counts and quality-control evidence.
+SNIPR-Nm is a high-throughput sequencing analysis workflow accompanying the experimental method for studying small-RNA abundance and 3′-terminal 2′-O-methylation (Nm).
 
-SNIPR-Nm trims paired small-RNA reads with Cutadapt, merges pairs with PEAR, and reports separate **exact** and **polyA** counts for every supplied reference, including external controls and zero-count entries. The built-in offline QC report covers raw R1/R2, trimmed R1/R2 and merged reads.
+SNIPR-Nm trims paired small-RNA reads with Cutadapt and merges pairs with PEAR. The analysis uses **exact-match counts** from `mirna.exact.tsv` for every supplied reference, including external controls and zero-count entries. The built-in offline QC report covers raw R1/R2, trimmed R1/R2 and merged reads.
 
 [中文说明](README_zh.md) includes setup, code-update instructions, parameter definitions and scientific interpretation.
 
@@ -25,11 +25,11 @@ SNIPR-Nm trims paired small-RNA reads with Cutadapt, merges pairs with PEAR, and
 
 3′-terminal 2′-O-methylation (Nm) is an important modification affecting small-RNA stability and function. It is widespread in plant small RNAs and is well established in animal piRNAs; Nm has also been reported in mammalian miRNAs. Measuring abundance together with terminal modification helps connect these molecules to their biological roles. This is the question that motivated SNIPR-Nm. See [Tang et al., 2025](https://doi.org/10.64898/2025.12.11.693694).
 
-**Why combine abundance and modification measurements?** Conventional small RNA-seq can underestimate Nm-modified molecules because of adapter-ligation bias. Standard stem-loop RT-qPCR measures selected targets but does not, by itself, identify their terminal methylation status. Modification-sensitive assays based on β-elimination or poly(A) tailing provide complementary information, while combining abundance and modification measurements across many targets remains the motivation for a sequencing-based approach.
+**Why combine abundance and modification measurements?** Conventional small RNA-seq can underestimate Nm-modified molecules because of adapter-ligation bias. Standard stem-loop RT-qPCR measures selected targets but does not, by itself, identify their terminal methylation status. These limitations motivated a sequencing-based approach to studying abundance and modification across many targets.
 
-**The SNIPR-Nm experimental principle:** The method combines poly(A) polymerase with a thermostable ligase. Terminal Nm affects poly(A) addition, allowing tailing differences to carry information about modification into the sequencing library. After adapter removal and paired-read merging, the computational workflow distinguishes reads equal to a reference from reads containing that full reference followed by a qualifying poly(A) tail. The method paper reports an application to mouse testis, including piRNAs and miRNAs.
+The SNIPR-Nm experimental method uses a library design sensitive to terminal Nm. The method paper reports an application to piRNAs and miRNAs in mouse testis.
 
-The workflow supports reference-based analysis of plant or animal small RNAs and external controls when the library design and adapters are compatible. For Nm interpretation, use libraries prepared with the corresponding experimental design and its controls. The output `no_tail_fraction` is the observed `E / (E + P)` among classified reads; relating it to a biological Nm fraction requires the experimental calibration. Detailed matching rules are given under [Count definitions and outputs](#count-definitions-and-outputs).
+The sequencing workflow supports reference-based counting of plant or animal small RNAs and external controls when the library design and adapters are compatible. See [Count definitions and outputs](#count-definitions-and-outputs).
 
 ## Directory structure
 
@@ -41,10 +41,10 @@ snipr-nm/
 ├── src/fastq_metrics.cpp   # Native full-file QC and sequence counting
 ├── bin/                    # Input checks, preprocessing, counting and reports
 │   ├── stage_metrics.py    # Per-stage QC and merged-read counting
-│   ├── mirna_count.pl      # Reference exact/polyA matching
+│   ├── mirna_count.pl      # Reference matching
 │   ├── checkpoint_tools.py # Seal and verify portable counts checkpoints
-│   ├── snipr_qc.py         # Standalone Python QC compatibility entry point
-│   ├── fastq2count.pl      # Standalone Perl counting compatibility entry point
+│   ├── snipr_qc.py         # Standalone Python QC
+│   ├── fastq2count.pl      # Standalone Perl sequence counting
 │   └── aggregate_qc.py     # Batch QC report
 ├── scripts/nextflow-local.sh
 ├── README.md
@@ -55,7 +55,7 @@ The tree highlights the main entry points; `bin/` also contains helpers for trim
 
 ## Pipeline architecture
 
-The original processing sequence—adapter removal, paired-read merging, sequence counting, reference matching and sample aggregation—remains the basis of the workflow. The current implementation collects QC at each stage and combines merged-read counting and QC in one scan:
+The workflow trims adapters, merges paired reads, counts sequences and compiles an exact-match matrix across samples. It collects QC before trimming, after trimming and after merging.
 
 ```text
 Paired FASTQ (R1/R2)
@@ -70,14 +70,14 @@ Native scanner: sequence counts + merged QC
     ↓
 Validated counts checkpoint
     ↓
-Reference matching: exact / polyA
+Exact matching to reference sequences
     ↓
-Sample-labelled tables → multi-sample matrices
+Exact-match count matrix (mirna.exact.tsv)
 
 raw + clean + merged QC → sample reports → batch SNIPR QC report
 ```
 
-This diagram shows the data-processing logic. `checkpoint` runs preprocessing as separately cached steps; `compact` groups preprocessing and clean/merged QC within a sample task to reclaim its temporary FASTQ files after validation; raw QC remains independently cached. Both use the same count definitions. `--counts_sheet` enters at a verified counts checkpoint for reference recounting. The Perl sequence counter remains available for standalone use; Nextflow uses the native scanner. Reports are generated by the built-in SNIPR reporting scripts.
+Use `checkpoint` for step-level resume or `compact` to reduce intermediate disk use. Both modes use the same count definitions. Use `--counts_sheet` to start reference recounting from validated count files.
 
 ## Installation and setup
 
@@ -116,7 +116,7 @@ python3 --version
 perl -MIO::Uncompress::Gunzip -e 'print "Perl gzip support OK\n"'
 ```
 
-Python 3.11+ uses only its standard library; Perl needs `IO::Uncompress::Gunzip`. Biopython, NumPy and tsv-join are no longer required. See the [Bioconda](https://bioconda.github.io/) and [Nextflow installation documentation](https://docs.seqera.io/nextflow/install) for installation details.
+The scripts use Python 3.11+ with its standard library and Perl with `IO::Uncompress::Gunzip`. See the [Bioconda](https://bioconda.github.io/) and [Nextflow installation documentation](https://docs.seqera.io/nextflow/install) for installation details.
 
 ### 2. Get the code and prepare inputs
 
@@ -150,7 +150,7 @@ nextflow run SNIPR-Nm.nf -c run.config \
   -work-dir work -with-trace trace.tsv
 ```
 
-After completion, inspect `results/mirna.merged.tsv` and `results/snipr_qc_report.html`. To resume, run the same command from the same launch directory with `-resume` and a new trace filename, keeping the original inputs, options, `work/` and `.nextflow/`. See [Running and resources](#running-and-resources) for resource settings and command-line overrides.
+After completion, inspect `results/mirna.exact.tsv` and `results/snipr_qc_report.html`. To resume, run the same command from the same launch directory with `-resume` and a new trace filename, keeping the original inputs, options, `work/` and `.nextflow/`. See [Running and resources](#running-and-resources) for resource settings and command-line overrides.
 
 <details>
 <summary>Existing environments or offline Nextflow</summary>
@@ -185,7 +185,7 @@ S1,/path/to/S1_R1.fastq.gz,/path/to/S1_R2.fastq.gz
 S2,/path/to/S2_R1.fastq.gz,/path/to/S2_R2.fastq.gz
 ```
 
-Sample IDs must begin with an ASCII letter or digit and contain only ASCII letters, digits, `_`, `-`, `.`. `Name` and IDs ending in `_polyA` are reserved. Empty sheets, duplicate IDs and reused mate files are rejected. FASTQ files can be plain or gzip, use four-line records, ACGTN sequences and Phred+33 quality. Inputs must have finished transferring before the run. Input audits record SHA256, MD5, size and modification time; file-content identity is checked around trimming; supplied MD5 values are compared explicitly. Without a supplied expected checksum, hashing does not establish transfer completeness.
+Sample IDs must begin with an ASCII letter or digit and contain only ASCII letters, digits, `_`, `-`, `.`. The workflow reserves some IDs for output columns, including `Name`. Empty sheets, duplicate IDs and reused mate files are rejected. FASTQ files can be plain or gzip, use four-line records, ACGTN sequences and Phred+33 quality. Inputs must have finished transferring before the run. Input audits record SHA256, MD5, size and modification time; file-content identity is checked around trimming; supplied MD5 values are compared explicitly. Without a supplied expected checksum, hashing does not establish transfer completeness.
 
 A reference FASTA is required: no species is assumed. Multiline sequences, lowercase and RNA U are normalized to uppercase DNA. References must contain at least four ACGTN bases. Full headers and reference order are preserved; duplicate names fail. Every reference is counted: supply a miRNA/control subset if the original FASTA also contains other RNA classes. Identical-sequence aliases remain separate rows, so summing reference rows is not a deduplicated read-union count.
 
@@ -208,7 +208,7 @@ nextflow run SNIPR-Nm.nf \
   --outdir results -work-dir work -with-trace trace.tsv
 ```
 
-Command-line `--parameter` values override the corresponding `params` values in `run.config`. `-c`, `-profile`, `-work-dir` and `-resume` are Nextflow options with one leading hyphen; workflow parameters use two. For a separate analysis, choose a new `analysis/<batch>/` directory for results, work files and the trace, or use a directory outside the repository. Omit `-resume`. Git ignores `analysis/`, so Codex's Git-based snapshots skip the untracked files stored there.
+Command-line `--parameter` values override the corresponding `params` values in `run.config`. `-c`, `-profile`, `-work-dir` and `-resume` are Nextflow options with one leading hyphen; workflow parameters use two. For a separate analysis, choose a new `analysis/<batch>/` directory for results, work files and the trace, or use a directory outside the repository. Omit `-resume`. Git ignores `analysis/`.
 
 ### View progress and results
 
@@ -216,8 +216,7 @@ While running, inspect `.nextflow.log` from another terminal. After normal compl
 
 ```bash
 tail -n 20 .nextflow.log
-head -n 5 results/mirna.merged.tsv
-head -n 5 results/mirna.no_tail_fraction.tsv
+head -n 5 results/mirna.exact.tsv
 head -n 5 results/snipr_qc_data/sample_summary.tsv
 ```
 
@@ -248,7 +247,7 @@ Each scan uses one CPU. Defaults allow up to four tasks per QC process and two p
 | `--outdir` | `./results` | Published output directory |
 | `--adaptor_r1` | `AGATCGGAAGAGCACA` | R1 3′ adapter |
 | `--adaptor_r2` | `GATCGTCGGACTGTAGAA` | R2 3′ adapter |
-| `--cutadapt_opts` | `-O 5 -m 17 -e 0.18 --discard-untrimmed` | Historical trimming rules; no added quality trimming |
+| `--cutadapt_opts` | `-O 5 -m 17 -e 0.18 --discard-untrimmed` | Adapter trimming and read filtering options |
 | `--pear_min_ovlp` | `17` | Minimum overlap, PEAR **`-v`** |
 | `--pear_min_length` | `17` | Minimum assembled length, PEAR **`-n`** |
 | `--pear_memory` | `1G` | PEAR `-y` working-memory argument |
@@ -283,18 +282,14 @@ With adapters supplied for both mates and the default `--pair-filter=any`, eithe
 
 ## Count definitions and outputs
 
-For each reference, **E** counts reads equal to the reference. **P** counts reads beginning with the complete reference followed by `AA`, `AAA`, or a tail longer than three bases containing at least 75% A. A single terminal A is excluded. These classes are disjoint for a given reference. Aliases and overlapping reference prefixes can share reads, preserving historical behavior.
+An **exact match** requires the full merged-read sequence to equal the reference sequence. Each reference retains its own row, including references with identical sequences or zero matches.
 
-`classified_total = E + P`. `no_tail_fraction = E / (E + P)`, or `NA` for a zero denominator. This is an untailed fraction among classified reads, not a calibrated absolute Nm measurement. The previous `(E-P)/E` interpretation was incorrect. For E=120 and P=3 the fraction is 120/123≈0.97561.
+The files used to inspect counts and QC are shown below.
 
 ```text
 results/
 ├── reference_annotations.tsv          # All reference names/sequences, including controls
-├── mirna.merged.tsv                   # Name, S1, S1_polyA, S2, S2_polyA, ...
-├── mirna.exact.tsv                    # Name, sequence, sample E values
-├── mirna.polyA.tsv                    # Name, sequence, sample P values
-├── mirna.classified_total.tsv         # Name, sequence, sample E+P values
-├── mirna.no_tail_fraction.tsv         # Name, sequence, sample E/(E+P) values
+├── mirna.exact.tsv                    # Name, sequence, exact counts for each sample
 ├── snipr_qc_report.html               # Built-in offline SNIPR batch report
 ├── snipr_qc_data/                     # Sample summary TSV, stage JSONs and sample reports
 └── S1/
@@ -303,17 +298,15 @@ results/
     ├── pear.log / pear.json           # pear.json only in checkpoint; compact has intermediates.json
     ├── reads.count.tsv.gz             # sequence/count, no header
     ├── counts.manifest.json           # Portable checkpoint hashes, inputs/parameters and QC evidence
-    ├── mirna.count.tsv                # Name/exact/polyA, with header
-    ├── mirna.S1.annotated.tsv          # Name/S1/S1_polyA
     ├── S1_qc_metrics.json
     ├── S1_quality_by_pos.json
     ├── S1_length_dist.json
     └── S1_qc_report.html
 ```
 
-These are tab-separated count tables. In `mirna.merged.tsv`, an unsuffixed sample column such as `S1` contains **E**, and `S1_polyA` contains **P**. Read `mirna.classified_total.tsv` for E+P and `mirna.no_tail_fraction.tsv` for the computed fraction; no separate calculation script is needed. Each row of `reads.count.tsv.gz` contains a unique merged-read sequence and its frequency, before reference matching. `S1/` illustrates a sample directory. Use `cutadapt.log`/`cutadapt.json` to inspect adapter hits and filter retention, and `pear.log` to inspect merged, unmerged and discarded counts.
+`mirna.exact.tsv` is a tab-separated matrix with `Name` and `sequence` columns followed by one count column per sample. Each row of `reads.count.tsv.gz` contains a unique merged-read sequence and its frequency, before reference matching. `S1/` illustrates a sample directory. Use `cutadapt.log`/`cutadapt.json` to inspect adapter hits and filter retention, and `pear.log` to inspect merged, unmerged and discarded counts.
 
-Matrices follow samplesheet order and FASTA order. Aggregation consumes staged task outputs, rejects missing samples or mismatched references, and does not read asynchronously published directories. The standalone Perl counter retains headerless output by default: `perl bin/mirna_count.pl [--header] counts.tsv[.gz] reference.fa`. `fastq2count.pl` accepts stdin or a single FASTQ filename.
+In `mirna.exact.tsv`, sample columns follow the sample sheet and reference rows follow the FASTA. Aggregation checks that all samples and references are present. For standalone reference matching, run `perl bin/mirna_count.pl [--header] counts.tsv[.gz] reference.fa`. `fastq2count.pl` accepts stdin or a single FASTQ filename.
 
 ## QC, storage and limitations
 
@@ -329,11 +322,11 @@ The report separates whole-file metrics from first-N detailed metrics:
 
 Redundancy is not PCR duplication, and complete motif prevalence is not partial-adapter contamination. Empty denominators are null/NA. QC does not filter reads. Interpret these metrics against the library design, RNA class and controls; there is no universal pass/fail cutoff across libraries.
 
-The workflow reconciles raw mate counts, Cutadapt input/output, PEAR assembled/unassembled/discarded counts and the sum of sequence counts. A library with zero reads after trimming skips PEAR, which otherwise aborts on empty input, and retains zero reference counts. The built-in report is `snipr_qc_report.html`, replacing the legacy `multiqc_report.html` filename; it is not a MultiQC report.
+The workflow reconciles raw mate counts, Cutadapt input/output, PEAR assembled/unassembled/discarded counts and the sum of sequence counts. A library with zero reads after trimming skips PEAR and retains zero reference counts.
 
-The C++17/zlib scanner is compiled and cached by BUILD_SCANNER; it combines full-file validation, GC, quality-sum and Q30 accumulation in one pass with buffered line scanning. Full-file and first-N definitions are unchanged. Metrics are generated per stage; merged counts and QC share one FASTQ parse. Numerical assembly and HTML rendering consume small files. Only actual script dependencies are staged, so rendering changes do not invalidate numerical tasks, reference changes reuse preprocessing, and adding/changing one sample preserves other sample caches. In checkpoint mode, changing the QC sample size recomputes metrics/counts while retaining Cutadapt/PEAR caches.
+With `-resume`, changing the reference FASTA can reuse preprocessing. In `checkpoint` mode, changing the QC sample size recomputes metrics and counts while reusing completed trimming and merging steps.
 
-`checkpoint` retains compressed PEAR outputs for step-level recovery. `compact` owns clean/merged temporary files inside one sample task, scans uncompressed merged reads once, verifies counts/QC/checkpoint integrity, and retires only six explicitly generated FASTQ files. Failures retain intermediate evidence. Raw QC is independently cached; changing compact-task QC parameters or recovering a failed compact task can rerun sample preprocessing. Compact mode avoids compressing PEAR files that will be deleted after validation. Neither mode deletes raw inputs. Temporary disk use scales with concurrent compact samples, but PEAR still needs its uncompressed outputs and there is no machine-wide disk quota guarantee.
+`checkpoint` keeps compressed merged reads in the work directory for step-level resume. `compact` removes temporary trimmed and merged FASTQ files after validating each sample's counts and QC. Resuming a failed `compact` task can repeat preprocessing for that sample. Allow space for uncompressed PEAR outputs for all samples that merge concurrently.
 
 To start a new FASTQ run with compact intermediates and execution reports:
 
@@ -343,9 +336,9 @@ nextflow run SNIPR-Nm.nf -c run.config \
   -work-dir analysis/compact/work --execution_reports true
 ```
 
-Exact counts spill sorted chunks when `count_max_unique` is reached and use at most 32-way merges. This is a unique-entry threshold, not an RSS byte limit: read length, parsing buffers and bounded detailed-QC tables also consume memory. Spilling adds temporary disk I/O and records chunk counts, peak unique entries held in memory and cumulative spill bytes. Count compression and SHA256 verification also stream data rather than loading the entire count file into memory. Counts are never approximated or truncated. The legacy Perl/Python commands remain available for compatibility. QC memory depends on sample size and read length, rather than growing linearly with the full read count.
+When `--count_max_unique` is reached, sequence counting writes temporary files to the task work directory. Allow disk space for those files. Memory use depends on the number of unique sequences, read length and the QC sample size.
 
-Deep caching preserves input identity checks. Only normal completion of all summaries marks a completed batch; a failed run can leave partial published results. Keep both the work directory and `.nextflow/cache` for step-level recovery. Published task outputs explicitly overwrite matching destinations on resume, but obsolete sample directories are not automatically removed: prefer a fresh outdir for a different sample set. Never clean active work outputs. Tool upgrades require revalidation because PATH tool versions are not automatically included in cache keys. macOS without containers may lack CPU/RSS trace metrics; missing measurements are not zero usage.
+Wait for successful completion before using the batch results. A failed run may leave partial outputs. Keep the work directory and `.nextflow/cache` to resume. Use a fresh output directory when changing the sample set. After upgrading tools on PATH, validate in a fresh work directory. On macOS, a run without containers may have blank CPU and memory fields in the trace.
 
 `--execution_reports true` writes `pipeline_info/trace.tsv`, `report.html`, and `timeline.html`, overwriting per run. Use new outdirs or explicit `-with-trace/-with-report/-with-timeline` paths for a history.
 
@@ -365,7 +358,7 @@ nextflow run SNIPR-Nm.nf --counts_sheet checkpoints.csv \
   -work-dir analysis/recount/work
 ```
 
-Import validates the `snipr-counts-v1` schema, sample identity, compressed/content SHA256, unique sorted rows, read totals and QC evidence. It runs reference counting/matrix generation without raw FASTQ, scanner compilation or a new QC report, and needs no old work cache. Legacy counts without a valid manifest are not automatically trusted. Counts do not retain read IDs, qualities or pairing; preserve raw inputs.
+Import checks the `snipr-counts-v1` manifest, sample identity, file checksums, sorted unique sequences, read totals and QC evidence. Recounting uses the validated count files and the supplied reference to generate a new matrix. Preserve raw FASTQ files to retain read IDs, quality scores and pairing information.
 
 ## FAQ
 
@@ -375,7 +368,7 @@ Check the sample sheet and reference path, and confirm that the files exist and 
 
 ### A sample or reference has zero counts
 
-Check `cutadapt.json`, `pear.log` and the sample QC report to locate where reads were retained or lost. A sample with no reads after trimming is supported and keeps zero-count reference rows. For a reference with zero matches, check its sequence and the exact/polyA matching rules. Both relative and absolute `--outdir` paths are supported; changing the path alone does not resolve a failed task or a missing report. A failed workflow can leave partial published outputs.
+Check `cutadapt.json`, `pear.log` and the sample QC report to locate where reads were retained or lost. A sample with no reads after trimming is supported and keeps zero-count reference rows. For a reference with zero matches, check whether its full sequence occurs in `reads.count.tsv.gz`. Both relative and absolute `--outdir` paths are supported; changing the path alone does not resolve a failed task or a missing report. A failed workflow can leave partial published outputs.
 
 ### Adding more samples
 
